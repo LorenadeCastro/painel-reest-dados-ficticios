@@ -1,58 +1,45 @@
 # Painel Reestimativa
 
-Painel de análise orçamentária construído com [Observable Framework](https://observablehq.com/framework), publicando dashboards estáticos via GitHub Pages.
+Painel de análise orçamentária construído com [Observable Framework](https://observablehq.com/framework), publicado via GitHub Pages.
 
-Substitui as visualizações do Qlik por uma stack open-source, alinhada ao fluxo do time (Poetry + GitHub Pages + Markdown).
+## Como funciona
 
-## Páginas
+Os arquivos `.csv.gz` ficam em `src/data/` e são **lidos diretamente no navegador**:
 
-- **Resultado Fiscal** — visão geral de receita, despesa e resultado por ano (LOA, Reestimativa, Execução)
-- **Menu Dinâmico** — tabela navegável por UO, Função, Fonte, etc.
-- **Fechamento por Fonte** — fechamento detalhado por fonte de recurso
+1. O Observable Framework copia os `.gz` para `dist/` no build
+2. No browser: `fetch` → `DecompressionStream("gzip")` (API nativa) → parse CSV → exibe
+3. Sem Python, sem pré-processamento, sem servidor
+
+A função utilitária está em `src/components/loadGz.js` e funciona com qualquer `.csv.gz`.
 
 ## Estrutura
 
 ```
 painel-reest/
 ├── src/
-│   ├── data/                    # Dados originais (.csv.gz) + data loaders Python
-│   ├── components/              # Componentes JS reutilizáveis
+│   ├── data/                    # Arquivos .csv.gz
+│   ├── components/loadGz.js     # Função para ler .gz no browser
 │   ├── index.md                 # Resultado Fiscal (página inicial)
 │   ├── menu-dinamico.md
-│   └── fechamento-fonte.md
-├── observablehq.config.js       # Configuração do Framework
-├── pyproject.toml               # Dependências Python (Poetry)
-├── package.json                 # Dependências Node
-└── .github/workflows/deploy.yml # CI/CD para GitHub Pages
+│   ├── fechamento-fonte.md
+│   └── style.css
+├── observablehq.config.js
+├── package.json
+└── .github/workflows/deploy.yml
 ```
 
-## Como funciona
-
-1. Os arquivos `.gz` ficam em `src/data/`
-2. Scripts Python (data loaders) leem os `.gz` diretamente com `pandas.read_csv(..., compression='gzip')` durante o build
-3. Os data loaders geram JSONs pré-agregados em tempo de build
-4. O site final é 100% estático e roda inteiramente no navegador
-
-**Não é preciso descompactar os `.gz` manualmente** — o pandas lê arquivos comprimidos nativamente.
-
-## Rodar localmente
+## Rodar local
 
 ```bash
-# Instalar dependências
 npm install
-poetry install
-
-# Modo desenvolvimento (auto-reload)
-npm run dev
-
-# Build de produção
-npm run build
+npm run dev          # http://localhost:3000
 ```
-
-Acesse http://localhost:3000
 
 ## Deploy
 
-Push para `main` → GitHub Actions builda e publica no GitHub Pages automaticamente.
+1. Push para `main`
+2. Settings → Pages → Source: GitHub Actions
 
-Configurar uma vez em **Settings → Pages → Source: GitHub Actions**.
+O Actions builda e publica automaticamente em cada push.
+
+Se o repositório se chamar diferente de `painel-reest`, ajuste a linha `base:` em `observablehq.config.js` para combinar com o nome do repo.

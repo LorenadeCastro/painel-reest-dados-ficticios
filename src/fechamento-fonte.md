@@ -6,15 +6,67 @@ toc: false
 # Fechamento por Fonte
 
 ```js
-const dados = FileAttachment("data/fechamento_fonte.json").json();
+import { loadGzCsv } from "./components/loadGz.js";
+
+const ANO_CORRENTE = 2026;
+
+const [recLoa, recReest, recExec, despLoa, despReest, despExec] = await Promise.all([
+  loadGzCsv(FileAttachment("data/loa_rec_csv.gz")),
+  loadGzCsv(FileAttachment("data/reest_rec_csv.gz")),
+  loadGzCsv(FileAttachment("data/exec_rec_csv.gz")),
+  loadGzCsv(FileAttachment("data/loa_desp_csv.gz")),
+  loadGzCsv(FileAttachment("data/reest_desp_csv.gz")),
+  loadGzCsv(FileAttachment("data/exec_desp_csv.gz")),
+]);
 ```
 
-<div class="muted">Comparação por fonte de recurso entre LOA, Reestimativa e Execução para o ano ${dados.ano}.</div>
+<div class="muted">Comparação por fonte de recurso entre LOA, Reestimativa e Execução para o ano ${ANO_CORRENTE}.</div>
+
+```js
+// Agrega por FONTE_DESC para o ano corrente
+function agregarPorFonte(linhas, colValor) {
+  const filtradas = linhas.filter(d => +d.ANO === ANO_CORRENTE);
+  return d3.rollup(
+    filtradas,
+    v => d3.sum(v, d => +d[colValor] || 0),
+    d => d.FONTE_DESC
+  );
+}
+
+const aRecLoa = agregarPorFonte(recLoa, "VL_LOA_REC");
+const aRecReest = agregarPorFonte(recReest, "VL_REEST_REC");
+const aRecExec = agregarPorFonte(recExec, "VL_EFET_AJUST");
+const aDespLoa = agregarPorFonte(despLoa, "VL_LOA_DESP");
+const aDespReest = agregarPorFonte(despReest, "VL_REEST_DESP");
+const aDespExec = agregarPorFonte(despExec, "VL_EMP");
+
+const todasFontes = Array.from(new Set([
+  ...aRecLoa.keys(), ...aRecReest.keys(), ...aRecExec.keys(),
+  ...aDespLoa.keys(), ...aDespReest.keys(), ...aDespExec.keys()
+])).filter(Boolean).sort();
+
+const linhasFonte = todasFontes.map(fonte => {
+  const r_loa = aRecLoa.get(fonte) || 0;
+  const r_reest = aRecReest.get(fonte) || 0;
+  const r_exec = aRecExec.get(fonte) || 0;
+  const d_loa = aDespLoa.get(fonte) || 0;
+  const d_reest = aDespReest.get(fonte) || 0;
+  const d_exec = aDespExec.get(fonte) || 0;
+  return {
+    fonte,
+    receita_loa: r_loa, receita_reest: r_reest, receita_exec: r_exec,
+    despesa_loa: d_loa, despesa_reest: d_reest, despesa_exec: d_exec,
+    resultado_loa: r_loa - d_loa,
+    resultado_reest: r_reest - d_reest,
+    resultado_exec: r_exec - d_exec
+  };
+}).sort((a, b) => Math.abs(b.receita_reest + b.despesa_reest) - Math.abs(a.receita_reest + a.despesa_reest));
+```
 
 ## Filtros
 
 ```js
-const buscaFonte = view(Inputs.search(dados.linhas, {
+const buscaFonte = view(Inputs.search(linhasFonte, {
   label: "Filtrar fonte",
   placeholder: "Digite o nome da fonte..."
 }));
@@ -31,17 +83,14 @@ const tipoVis = view(Inputs.radio(
 const topN = view(Inputs.range([5, 50], { value: 15, step: 5, label: "Top N fontes" }));
 ```
 
-## Resumo do ano
-
 ```js
-const linhas = buscaFonte; // já vem filtrado pelo Inputs.search
-const totRecLoa = d3.sum(linhas, d => d.receita_loa);
-const totRecReest = d3.sum(linhas, d => d.receita_reest);
-const totRecExec = d3.sum(linhas, d => d.receita_exec);
-const totDespLoa = d3.sum(linhas, d => d.despesa_loa);
-const totDespReest = d3.sum(linhas, d => d.despesa_reest);
-const totDespExec = d3.sum(linhas, d => d.despesa_exec);
+const totRecLoa = d3.sum(buscaFonte, d => d.receita_loa);
+const totRecReest = d3.sum(buscaFonte, d => d.receita_reest);
+const totDespLoa = d3.sum(buscaFonte, d => d.despesa_loa);
+const totDespReest = d3.sum(buscaFonte, d => d.despesa_reest);
 ```
+
+## Resumo do ano
 
 <div class="grid grid-cols-3">
   <div class="card">
@@ -59,7 +108,6 @@ const totDespExec = d3.sum(linhas, d => d.despesa_exec);
     <span class="big" style="color: ${(totRecReest - totDespReest) >= 0 ? 'green' : 'red'}">
       ${formatBRL(totRecReest - totDespReest)}
     </span>
-    <div class="muted small">Receita − Despesa</div>
   </div>
 </div>
 
@@ -73,7 +121,7 @@ const campoMap = {
 };
 const [campoLoa, campoReest, campoExec] = campoMap[tipoVis];
 
-const top = [...linhas]
+const top = [...buscaFonte]
   .sort((a, b) => Math.abs(b[campoReest]) - Math.abs(a[campoReest]))
   .slice(0, topN);
 
@@ -95,13 +143,7 @@ display(Plot.plot({
     range: ["#90caf9", "#1e88e5", "#0d47a1"]
   },
   marks: [
-    Plot.barX(longTop, {
-      x: "valor",
-      y: "fonte",
-      fill: "etapa",
-      fy: "fonte",
-      tip: true
-    }),
+    Plot.barX(longTop, { x: "valor", y: "fonte", fill: "etapa", fy: "fonte", tip: true }),
     Plot.ruleX([0])
   ]
 }));
@@ -110,7 +152,7 @@ display(Plot.plot({
 ## Tabela completa
 
 ```js
-const tabela = linhas.map(d => ({
+const tabela = buscaFonte.map(d => ({
   Fonte: d.fonte,
   "Receita LOA": d.receita_loa,
   "Receita Reest": d.receita_reest,

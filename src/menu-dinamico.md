@@ -5,23 +5,47 @@ toc: false
 
 # Menu Dinâmico
 
-<div class="muted">Visualização agregada por UO, Função, Fonte e Grupo. Use os filtros à esquerda para refinar.</div>
+<div class="muted">Visualização agregada por UO, Função, Fonte e Grupo. Use os filtros para refinar.</div>
 
 ```js
-// Lê o Parquet — DuckDB faz parsing nativo no browser, MUITO rápido
-const db = await DuckDBClient.of({ menu: FileAttachment("data/menu_dinamico.parquet") });
+import { loadGzCsv } from "./components/loadGz.js";
+
+// Carrega despesa e receita em paralelo
+const [despesaRaw, receitaRaw] = await Promise.all([
+  loadGzCsv(FileAttachment("data/exec_desp_csv.gz")),
+  loadGzCsv(FileAttachment("data/exec_rec_csv.gz"))
+]);
 ```
 
 ```js
-// Carrega a tabela inteira em memória (cabe tranquilo: ~340KB)
-const dados = await db.query("SELECT * FROM menu");
-const dadosArr = Array.from(dados);
-```
+// Normaliza os dois conjuntos para um schema único (long format)
+const despesa = despesaRaw.map(d => ({
+  ANO: +d.ANO,
+  UO_SIGLA: d.UO_SIGLA,
+  UO_PODER: d.UO_PODER,
+  FUNCAO_DESC: d.FUNCAO_DESC,
+  FONTE_CATEGORIA: d.FONTE_CATEGORIA,
+  GRUPO_DESC: d.GRUPO_DESC,
+  TIPO: "Despesa",
+  valor: +d.VL_EMP || 0
+}));
 
-```js
-// Extrai listas únicas para os filtros
-const anos = [...new Set(dadosArr.map(d => d.ANO))].sort();
-const ufs = [...new Set(dadosArr.map(d => d.UO_SIGLA))].sort();
+const receita = receitaRaw.map(d => ({
+  ANO: +d.ANO,
+  UO_SIGLA: d.UO_SIGLA,
+  UO_PODER: d.UO_PODER,
+  FUNCAO_DESC: null,
+  FONTE_CATEGORIA: d.FONTE_CATEGORIA,
+  GRUPO_DESC: null,
+  TIPO: "Receita",
+  valor: +d.VL_EFET_AJUST || 0
+}));
+
+const dadosArr = despesa.concat(receita);
+
+// Listas únicas para os filtros
+const anos = [...new Set(dadosArr.map(d => d.ANO))].filter(a => !isNaN(a)).sort();
+const ufs = [...new Set(dadosArr.map(d => d.UO_SIGLA).filter(Boolean))].sort();
 const poderes = [...new Set(dadosArr.map(d => d.UO_PODER).filter(Boolean))].sort();
 const funcoes = [...new Set(dadosArr.map(d => d.FUNCAO_DESC).filter(Boolean))].sort();
 const fonteCats = [...new Set(dadosArr.map(d => d.FONTE_CATEGORIA).filter(Boolean))].sort();
@@ -30,36 +54,31 @@ const tipos = [...new Set(dadosArr.map(d => d.TIPO))].sort();
 
 ## Filtros
 
-<div class="grid grid-cols-3">
-  <div>${anoInput}</div>
-  <div>${tipoInput}</div>
-  <div>${poderInput}</div>
-</div>
-
-<div class="grid grid-cols-3">
-  <div>${uoInput}</div>
-  <div>${funcaoInput}</div>
-  <div>${fonteCatInput}</div>
-</div>
-
 ```js
-const anoInput = Inputs.checkbox(anos, { label: "Ano", value: anos });
-const tipoInput = Inputs.checkbox(tipos, { label: "Tipo", value: tipos });
-const poderInput = Inputs.checkbox(poderes, { label: "Poder", value: poderes });
-const uoInput = Inputs.select(["(todas)"].concat(ufs), { label: "UO Sigla", value: "(todas)" });
-const funcaoInput = Inputs.select(["(todas)"].concat(funcoes), { label: "Função", value: "(todas)" });
-const fonteCatInput = Inputs.select(["(todas)"].concat(fonteCats), { label: "Categoria Fonte", value: "(todas)" });
-
-const anoSel = view(anoInput);
-const tipoSel = view(tipoInput);
-const poderSel = view(poderInput);
-const uoSel = view(uoInput);
-const funcaoSel = view(funcaoInput);
-const fonteCatSel = view(fonteCatInput);
+const anoSel = view(Inputs.checkbox(anos, { label: "Ano", value: anos, format: x => x.toString() }));
 ```
 
 ```js
-// Aplica os filtros
+const tipoSel = view(Inputs.checkbox(tipos, { label: "Tipo", value: tipos }));
+```
+
+```js
+const poderSel = view(Inputs.checkbox(poderes, { label: "Poder", value: poderes }));
+```
+
+```js
+const uoSel = view(Inputs.select(["(todas)"].concat(ufs), { label: "UO Sigla", value: "(todas)" }));
+```
+
+```js
+const funcaoSel = view(Inputs.select(["(todas)"].concat(funcoes), { label: "Função", value: "(todas)" }));
+```
+
+```js
+const fonteCatSel = view(Inputs.select(["(todas)"].concat(fonteCats), { label: "Categoria Fonte", value: "(todas)" }));
+```
+
+```js
 const filtrado = dadosArr.filter(d =>
   anoSel.includes(d.ANO) &&
   tipoSel.includes(d.TIPO) &&
@@ -68,15 +87,12 @@ const filtrado = dadosArr.filter(d =>
   (funcaoSel === "(todas)" || d.FUNCAO_DESC === funcaoSel) &&
   (fonteCatSel === "(todas)" || d.FONTE_CATEGORIA === fonteCatSel)
 );
+
+const totalReceita = filtrado.filter(d => d.TIPO === "Receita").reduce((s, d) => s + d.valor, 0);
+const totalDespesa = filtrado.filter(d => d.TIPO === "Despesa").reduce((s, d) => s + d.valor, 0);
 ```
 
 ## Resumo
-
-```js
-const totalGeral = filtrado.reduce((s, d) => s + (d.valor || 0), 0);
-const totalReceita = filtrado.filter(d => d.TIPO === "Receita").reduce((s, d) => s + (d.valor || 0), 0);
-const totalDespesa = filtrado.filter(d => d.TIPO === "Despesa").reduce((s, d) => s + (d.valor || 0), 0);
-```
 
 <div class="grid grid-cols-3">
   <div class="card">
@@ -93,10 +109,9 @@ const totalDespesa = filtrado.filter(d => d.TIPO === "Despesa").reduce((s, d) =>
   </div>
 </div>
 
-## Tabela dinâmica
+## Tabela agregada
 
 ```js
-// Agrega o que foi filtrado pelas dimensões mais úteis
 const agrupado = d3.rollups(
   filtrado,
   v => d3.sum(v, d => d.valor),
@@ -116,7 +131,7 @@ display(Inputs.table(agrupado, {
 }));
 ```
 
-## Gráfico: valores por UO (top 15)
+## Top 15 UOs (filtrados)
 
 ```js
 const porUO = d3.rollups(
@@ -125,7 +140,6 @@ const porUO = d3.rollups(
   d => d.UO_SIGLA, d => d.TIPO
 ).flatMap(([uo, tipos]) => tipos.map(([tipo, valor]) => ({ uo, tipo, valor })));
 
-// Pega top 15 UOs por valor absoluto
 const topUOs = Array.from(
   d3.rollup(porUO, v => d3.sum(v, d => Math.abs(d.valor)), d => d.uo).entries()
 ).sort((a, b) => b[1] - a[1]).slice(0, 15).map(d => d[0]);
@@ -140,13 +154,7 @@ display(Plot.plot({
   y: { label: null, domain: topUOs },
   color: { legend: true, scheme: "tableau10" },
   marks: [
-    Plot.barX(porUOTop, {
-      x: "valor",
-      y: "uo",
-      fill: "tipo",
-      tip: true,
-      title: d => `${d.uo} — ${d.tipo}: ${formatBRL(d.valor)}`
-    }),
+    Plot.barX(porUOTop, { x: "valor", y: "uo", fill: "tipo", tip: true }),
     Plot.ruleX([0])
   ]
 }));
