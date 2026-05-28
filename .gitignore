@@ -1,0 +1,20 @@
+.DS_Store
+/dist/
+node_modules/
+yarn-error.log
+
+# Observable cache
+/src/.observablehq/cache/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Poetry
+poetry.lock
+
+# Editor
+.vscode/
+.idea/

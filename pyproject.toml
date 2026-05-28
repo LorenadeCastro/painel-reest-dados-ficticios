@@ -1,0 +1,14 @@
+[tool.poetry]
+name = "painel-reest"
+version = "0.1.0"
+description = "Data loaders Python para o Painel Reestimativa"
+authors = ["SPLOR-MG"]
+package-mode = false
+
+[tool.poetry.dependencies]
+python = "^3.11"
+pandas = "^2.2.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
