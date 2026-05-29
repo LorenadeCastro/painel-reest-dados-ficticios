@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(zcat src/data/reest_rec_csv.gz)",
+      "Bash(ls /home/loren/code/splor/)",
+      "Read(///wsl.localhost/Ubuntu/home/loren/code/**)",
+      "Bash(wslpath \"\\\\\\\\\\\\\\\\wsl.localhost\\\\\\\\Ubuntu\\\\\\\\home\\\\\\\\loren\\\\\\\\code\\\\\\\\splor\\\\\\\\painel-reest-dados-ficticios\")",
+      "Bash(echo \"//wsl.localhost/Ubuntu/home/loren/code/splor/painel-reest-dados-ficticios\")",
+      "Bash(zcat \"//wsl.localhost/Ubuntu/home/loren/code/splor/painel-reest-dados-ficticios/src/data/reest_rec_csv.gz\")",
+      "Bash(zcat \"//wsl.localhost/Ubuntu/home/loren/code/splor/painel-reest-dados-ficticios/src/data/exec_rec_csv.gz\")",
+      "Bash(zcat \"//wsl.localhost/Ubuntu/home/loren/code/splor/painel-reest-dados-ficticios/src/data/reest_desp_csv.gz\")",
+      "Bash(awk -F';' 'NR<=3{print $4}')",
+      "Bash(awk '-F;' 'NR<=3{for\\(i=1;i<=NF;i++\\) if\\($i~/^20[0-9][0-9]$/\\) print i, $i}')",
+      "Bash(awk -F';' 'NR>1{print $9}')",
+      "Bash(awk -F';' 'NR>1{print $28}')"
+    ]
+  }
+}

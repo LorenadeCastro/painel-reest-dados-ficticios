@@ -10,7 +10,6 @@ toc: false
 ```js
 import { loadGzCsv } from "./components/loadGz.js";
 
-// Carrega os 6 arquivos em paralelo
 const [recExec, despExec, recLoa, despLoa, recReest, despReest] = await Promise.all([
   loadGzCsv(FileAttachment("data/exec_rec_csv.gz")),
   loadGzCsv(FileAttachment("data/exec_desp_csv.gz")),
@@ -22,7 +21,6 @@ const [recExec, despExec, recLoa, despLoa, recReest, despReest] = await Promise.
 ```
 
 ```js
-// Agrupa um array por ANO e soma uma coluna de valor
 function somarPorAno(linhas, colValor) {
   return d3.rollup(linhas, v => d3.sum(v, d => +d[colValor] || 0), d => +d.ANO);
 }
@@ -59,131 +57,104 @@ const series = anos.map(ano => {
   d.resultado_reest = d.receita_reest - d.despesa_reest;
   return d;
 });
-```
 
-## Filtros
-
-```js
-const anosSelecionados = view(Inputs.checkbox(anos, {
-  label: "Anos",
-  value: anos,
-  format: x => x.toString()
-}));
-```
-
-```js
-const seriesFiltradas = series.filter(d => anosSelecionados.includes(d.ano));
-const ultimoAno = anosSelecionados.length ? Math.max(...anosSelecionados) : Math.max(...anos);
+const ultimoAno = Math.max(...anos);
 const linhaUltimo = series.find(d => d.ano === ultimoAno) || {};
+const recDestaque = linhaUltimo.receita_reest || linhaUltimo.receita_exec;
+const despDestaque = linhaUltimo.despesa_reest || linhaUltimo.despesa_exec_emp;
+const resDestaque = recDestaque - despDestaque;
 ```
 
 ## Indicadores do último ano (${ultimoAno})
 
 <div class="grid grid-cols-3">
   <div class="card">
-    <h2>Receita Reestimada</h2>
-    <span class="big">${formatBRL(linhaUltimo.receita_reest || linhaUltimo.receita_exec)}</span>
+    <h2>Receita</h2>
+    <span class="big">${formatBRL(recDestaque)}</span>
+    <div class="muted small">${linhaUltimo.receita_reest ? "Reestimada" : "Executada"}</div>
   </div>
   <div class="card">
-    <h2>Despesa Reestimada</h2>
-    <span class="big">${formatBRL(linhaUltimo.despesa_reest || linhaUltimo.despesa_exec_emp)}</span>
+    <h2>Despesa</h2>
+    <span class="big">${formatBRL(despDestaque)}</span>
+    <div class="muted small">${linhaUltimo.despesa_reest ? "Reestimada" : "Empenhada"}</div>
   </div>
   <div class="card">
     <h2>Resultado</h2>
-    <span class="big" style="color: ${(linhaUltimo.resultado_reest || linhaUltimo.resultado_exec) >= 0 ? 'green' : 'red'}">
-      ${formatBRL(linhaUltimo.resultado_reest || linhaUltimo.resultado_exec)}
-    </span>
+    <span class="big" style="color: ${resDestaque >= 0 ? '#1e7d34' : '#c62828'}">${formatBRL(resDestaque)}</span>
+    <div class="muted small">Receita − Despesa</div>
   </div>
 </div>
 
-## Receita vs Despesa por ano
+## Comparativo Anual
 
 ```js
-const longData = seriesFiltradas.flatMap(d => [
-  { ano: d.ano, tipo: "Receita (Exec)", valor: d.receita_exec },
-  { ano: d.ano, tipo: "Despesa (Exec)", valor: d.despesa_exec_emp },
-  { ano: d.ano, tipo: "Receita (Reest)", valor: d.receita_reest },
-  { ano: d.ano, tipo: "Despesa (Reest)", valor: d.despesa_reest }
-]).filter(d => d.valor > 0);
+// Tabela completa com todos os anos
+function fmt(v) {
+  if (v == null || isNaN(v) || v === 0) return "—";
+  return v.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+}
 
-display(Plot.plot({
-  marginLeft: 80,
-  width: 900,
-  height: 400,
-  y: { label: "Valor (R$)", tickFormat: v => formatBRLCompact(v), grid: true },
-  color: { legend: true, scheme: "tableau10" },
-  fx: { label: "Ano" },
-  x: { axis: null },
-  marks: [
-    Plot.barY(longData, { x: "tipo", y: "valor", fill: "tipo", fx: "ano", tip: true }),
-    Plot.ruleY([0])
-  ]
-}));
-```
+const linhasTabela = series.map(d => `
+  <tr>
+    <td>${d.ano}</td>
+    <td>${fmt(d.receita_exec)}</td>
+    <td>${fmt(d.despesa_exec_emp)}</td>
+    <td>${fmt(d.resultado_exec)}</td>
+    <td>${fmt(d.receita_loa)}</td>
+    <td>${fmt(d.despesa_loa)}</td>
+    <td>${fmt(d.receita_reest)}</td>
+    <td>${fmt(d.despesa_reest)}</td>
+    <td>${fmt(d.resultado_reest)}</td>
+  </tr>
+`).join("");
 
-## Resultado Fiscal (Receita − Despesa)
+const totalReceitaExec = d3.sum(series, d => d.receita_exec);
+const totalDespesaExec = d3.sum(series, d => d.despesa_exec_emp);
+const totalResultadoExec = totalReceitaExec - totalDespesaExec;
 
-```js
-const resultadoData = seriesFiltradas.flatMap(d => [
-  { ano: d.ano, tipo: "Execução", valor: d.resultado_exec },
-  { ano: d.ano, tipo: "LOA", valor: d.resultado_loa },
-  { ano: d.ano, tipo: "Reestimativa", valor: d.resultado_reest }
-]).filter(d => d.valor !== 0);
+const linhaTotal = `
+  <tr class="total">
+    <td>Total</td>
+    <td>${fmt(totalReceitaExec)}</td>
+    <td>${fmt(totalDespesaExec)}</td>
+    <td>${fmt(totalResultadoExec)}</td>
+    <td>${fmt(d3.sum(series, d => d.receita_loa))}</td>
+    <td>${fmt(d3.sum(series, d => d.despesa_loa))}</td>
+    <td>${fmt(d3.sum(series, d => d.receita_reest))}</td>
+    <td>${fmt(d3.sum(series, d => d.despesa_reest))}</td>
+    <td>${fmt(d3.sum(series, d => d.resultado_reest))}</td>
+  </tr>
+`;
 
-display(Plot.plot({
-  marginLeft: 80,
-  width: 900,
-  height: 350,
-  y: { label: "Resultado (R$)", tickFormat: v => formatBRLCompact(v), grid: true },
-  color: { legend: true, scheme: "set2" },
-  fx: { label: "Ano" },
-  x: { axis: null },
-  marks: [
-    Plot.barY(resultadoData, { x: "tipo", y: "valor", fill: "tipo", fx: "ano", tip: true }),
-    Plot.ruleY([0])
-  ]
-}));
-```
-
-## Tabela detalhada
-
-```js
-const tabela = seriesFiltradas.map(d => ({
-  Ano: d.ano,
-  "Receita Exec": d.receita_exec,
-  "Despesa Exec": d.despesa_exec_emp,
-  "Resultado Exec": d.resultado_exec,
-  "Receita Reest": d.receita_reest,
-  "Despesa Reest": d.despesa_reest,
-  "Resultado Reest": d.resultado_reest
-}));
-
-display(Inputs.table(tabela, {
-  rows: 20,
-  format: {
-    Ano: x => x.toString(),
-    "Receita Exec": formatBRL,
-    "Despesa Exec": formatBRL,
-    "Resultado Exec": formatBRL,
-    "Receita Reest": formatBRL,
-    "Despesa Reest": formatBRL,
-    "Resultado Reest": formatBRL
-  }
-}));
+const wrapper = document.createElement("div");
+wrapper.innerHTML = `
+  <table class="qlik-tabela">
+    <caption>RESULTADO FISCAL — Valores em R$</caption>
+    <thead>
+      <tr>
+        <th>Ano</th>
+        <th>Receita Exec</th>
+        <th>Despesa Exec</th>
+        <th>Resultado Exec</th>
+        <th>Receita LOA</th>
+        <th>Despesa LOA</th>
+        <th>Receita Reest</th>
+        <th>Despesa Reest</th>
+        <th>Resultado Reest</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${linhaTotal}
+      ${linhasTabela}
+    </tbody>
+  </table>
+`;
+display(wrapper);
 ```
 
 ```js
 function formatBRL(v) {
   if (v == null || isNaN(v)) return "—";
   return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
-}
-
-function formatBRLCompact(v) {
-  if (v == null || isNaN(v)) return "—";
-  const abs = Math.abs(v);
-  if (abs >= 1e9) return `R$ ${(v/1e9).toFixed(1)}bi`;
-  if (abs >= 1e6) return `R$ ${(v/1e6).toFixed(1)}mi`;
-  if (abs >= 1e3) return `R$ ${(v/1e3).toFixed(0)}mil`;
-  return `R$ ${v.toFixed(0)}`;
 }
 ```

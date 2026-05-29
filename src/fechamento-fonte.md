@@ -23,7 +23,6 @@ const [recLoa, recReest, recExec, despLoa, despReest, despExec] = await Promise.
 <div class="muted">Comparação por fonte de recurso entre LOA, Reestimativa e Execução para o ano ${ANO_CORRENTE}.</div>
 
 ```js
-// Agrega por FONTE_DESC para o ano corrente
 function agregarPorFonte(linhas, colValor) {
   const filtradas = linhas.filter(d => +d.ANO === ANO_CORRENTE);
   return d3.rollup(
@@ -56,9 +55,7 @@ const linhasFonte = todasFontes.map(fonte => {
     fonte,
     receita_loa: r_loa, receita_reest: r_reest, receita_exec: r_exec,
     despesa_loa: d_loa, despesa_reest: d_reest, despesa_exec: d_exec,
-    resultado_loa: r_loa - d_loa,
-    resultado_reest: r_reest - d_reest,
-    resultado_exec: r_exec - d_exec
+    resultado_reest: r_reest - d_reest
   };
 }).sort((a, b) => Math.abs(b.receita_reest + b.despesa_reest) - Math.abs(a.receita_reest + a.despesa_reest));
 ```
@@ -66,139 +63,112 @@ const linhasFonte = todasFontes.map(fonte => {
 ## Filtros
 
 ```js
-const buscaFonte = view(Inputs.search(linhasFonte, {
-  label: "Filtrar fonte",
-  placeholder: "Digite o nome da fonte..."
-}));
+const buscaInput = Inputs.search(linhasFonte, { placeholder: "Digite o nome da fonte..." });
+const buscaFonte = view(buscaInput);
 ```
 
-```js
-const tipoVis = view(Inputs.radio(
-  ["Receita", "Despesa", "Resultado"],
-  { label: "Visualizar", value: "Receita" }
-));
-```
-
-```js
-const topN = view(Inputs.range([5, 50], { value: 15, step: 5, label: "Top N fontes" }));
-```
+<div class="qlik-filtros-grid">
+  <div class="qlik-filtro">
+    <div class="qlik-filtro-titulo">FILTRAR FONTE</div>
+    <div class="qlik-filtro-corpo">${buscaInput}</div>
+  </div>
+</div>
 
 ```js
 const totRecLoa = d3.sum(buscaFonte, d => d.receita_loa);
 const totRecReest = d3.sum(buscaFonte, d => d.receita_reest);
 const totDespLoa = d3.sum(buscaFonte, d => d.despesa_loa);
 const totDespReest = d3.sum(buscaFonte, d => d.despesa_reest);
+
+function formatBRL(v) {
+  if (v == null || isNaN(v)) return "—";
+  return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+}
+function fmt(v) {
+  if (v == null || isNaN(v) || v === 0) return "—";
+  return v.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
+}
+function formatVar(novo, antigo) {
+  if (!antigo) return "—";
+  const pct = ((novo - antigo) / antigo) * 100;
+  const sinal = pct >= 0 ? "+" : "";
+  const cor = pct >= 0 ? "#1e7d34" : "#c62828";
+  return htl.html`<span style="color:${cor}">${sinal}${pct.toFixed(1)}%</span>`;
+}
 ```
 
 ## Resumo do ano
 
 <div class="grid grid-cols-3">
   <div class="card">
-    <h2>Receita LOA → Reest</h2>
+    <h2>Receita Reestimada</h2>
     <span class="big">${formatBRL(totRecReest)}</span>
-    <div class="muted small">Variação: ${formatVar(totRecReest, totRecLoa)}</div>
+    <div class="muted small">Var. vs LOA: ${formatVar(totRecReest, totRecLoa)}</div>
   </div>
   <div class="card">
-    <h2>Despesa LOA → Reest</h2>
+    <h2>Despesa Reestimada</h2>
     <span class="big">${formatBRL(totDespReest)}</span>
-    <div class="muted small">Variação: ${formatVar(totDespReest, totDespLoa)}</div>
+    <div class="muted small">Var. vs LOA: ${formatVar(totDespReest, totDespLoa)}</div>
   </div>
   <div class="card">
-    <h2>Resultado Reest</h2>
-    <span class="big" style="color: ${(totRecReest - totDespReest) >= 0 ? 'green' : 'red'}">
-      ${formatBRL(totRecReest - totDespReest)}
-    </span>
+    <h2>Resultado Reestimado</h2>
+    <span class="big" style="color: ${(totRecReest - totDespReest) >= 0 ? '#1e7d34' : '#c62828'}">${formatBRL(totRecReest - totDespReest)}</span>
+    <div class="muted small">Receita − Despesa</div>
   </div>
 </div>
 
-## Top ${topN} fontes — ${tipoVis}
+## Fechamento por Fonte
 
 ```js
-const campoMap = {
-  Receita: ["receita_loa", "receita_reest", "receita_exec"],
-  Despesa: ["despesa_loa", "despesa_reest", "despesa_exec"],
-  Resultado: ["resultado_loa", "resultado_reest", "resultado_exec"]
-};
-const [campoLoa, campoReest, campoExec] = campoMap[tipoVis];
+const linhasHtml = buscaFonte.map(d => `
+  <tr>
+    <td>${d.fonte}</td>
+    <td>${fmt(d.receita_loa)}</td>
+    <td>${fmt(d.receita_reest)}</td>
+    <td>${fmt(d.receita_exec)}</td>
+    <td>${fmt(d.despesa_loa)}</td>
+    <td>${fmt(d.despesa_reest)}</td>
+    <td>${fmt(d.despesa_exec)}</td>
+    <td>${fmt(d.resultado_reest)}</td>
+  </tr>
+`).join("");
 
-const top = [...buscaFonte]
-  .sort((a, b) => Math.abs(b[campoReest]) - Math.abs(a[campoReest]))
-  .slice(0, topN);
+const linhaTotal = `
+  <tr class="total">
+    <td>Total (${buscaFonte.length} fontes)</td>
+    <td>${fmt(d3.sum(buscaFonte, d => d.receita_loa))}</td>
+    <td>${fmt(d3.sum(buscaFonte, d => d.receita_reest))}</td>
+    <td>${fmt(d3.sum(buscaFonte, d => d.receita_exec))}</td>
+    <td>${fmt(d3.sum(buscaFonte, d => d.despesa_loa))}</td>
+    <td>${fmt(d3.sum(buscaFonte, d => d.despesa_reest))}</td>
+    <td>${fmt(d3.sum(buscaFonte, d => d.despesa_exec))}</td>
+    <td>${fmt(d3.sum(buscaFonte, d => d.resultado_reest))}</td>
+  </tr>
+`;
 
-const longTop = top.flatMap(d => [
-  { fonte: d.fonte, etapa: "LOA", valor: d[campoLoa] },
-  { fonte: d.fonte, etapa: "Reestimativa", valor: d[campoReest] },
-  { fonte: d.fonte, etapa: "Execução", valor: d[campoExec] }
-]);
-
-display(Plot.plot({
-  marginLeft: 100,
-  width: 900,
-  height: Math.max(300, topN * 25),
-  x: { label: `${tipoVis} (R$)`, tickFormat: v => formatBRLCompact(v), grid: true },
-  y: { label: null, domain: top.map(d => d.fonte) },
-  color: {
-    legend: true,
-    domain: ["LOA", "Reestimativa", "Execução"],
-    range: ["#90caf9", "#1e88e5", "#0d47a1"]
-  },
-  marks: [
-    Plot.barX(longTop, { x: "valor", y: "fonte", fill: "etapa", fy: "fonte", tip: true }),
-    Plot.ruleX([0])
-  ]
-}));
-```
-
-## Tabela completa
-
-```js
-const tabela = buscaFonte.map(d => ({
-  Fonte: d.fonte,
-  "Receita LOA": d.receita_loa,
-  "Receita Reest": d.receita_reest,
-  "Receita Exec": d.receita_exec,
-  "Despesa LOA": d.despesa_loa,
-  "Despesa Reest": d.despesa_reest,
-  "Despesa Exec": d.despesa_exec,
-  "Resultado Reest": d.resultado_reest
-}));
-
-display(Inputs.table(tabela, {
-  rows: 25,
-  format: {
-    "Receita LOA": formatBRL,
-    "Receita Reest": formatBRL,
-    "Receita Exec": formatBRL,
-    "Despesa LOA": formatBRL,
-    "Despesa Reest": formatBRL,
-    "Despesa Exec": formatBRL,
-    "Resultado Reest": formatBRL
-  },
-  sort: "Receita Reest",
-  reverse: true
-}));
-```
-
-```js
-function formatBRL(v) {
-  if (v == null || isNaN(v)) return "—";
-  return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
-}
-
-function formatBRLCompact(v) {
-  if (v == null || isNaN(v)) return "—";
-  const abs = Math.abs(v);
-  if (abs >= 1e9) return `R$ ${(v/1e9).toFixed(1)}bi`;
-  if (abs >= 1e6) return `R$ ${(v/1e6).toFixed(1)}mi`;
-  if (abs >= 1e3) return `R$ ${(v/1e3).toFixed(0)}mil`;
-  return `R$ ${v.toFixed(0)}`;
-}
-
-function formatVar(novo, antigo) {
-  if (!antigo) return "—";
-  const pct = ((novo - antigo) / antigo) * 100;
-  const sinal = pct >= 0 ? "+" : "";
-  const cor = pct >= 0 ? "green" : "red";
-  return htl.html`<span style="color:${cor}">${sinal}${pct.toFixed(1)}%</span>`;
-}
+const wrapper = document.createElement("div");
+wrapper.style.maxHeight = "600px";
+wrapper.style.overflowY = "auto";
+wrapper.innerHTML = `
+  <table class="qlik-tabela">
+    <caption>FECHAMENTO POR FONTE — Valores em R$ (Ano ${ANO_CORRENTE})</caption>
+    <thead>
+      <tr>
+        <th>Fonte</th>
+        <th>Receita LOA</th>
+        <th>Receita Reest</th>
+        <th>Receita Exec</th>
+        <th>Despesa LOA</th>
+        <th>Despesa Reest</th>
+        <th>Despesa Exec</th>
+        <th>Resultado Reest</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${linhaTotal}
+      ${linhasHtml}
+    </tbody>
+  </table>
+`;
+display(wrapper);
 ```
