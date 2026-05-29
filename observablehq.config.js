@@ -1,7 +1,10 @@
 // Configuração do Observable Framework
 export default {
   title: "Painel Reestimativa",
+
   root: "src",
+
+  base: "/painel-reest-dados-ficticios/",
 
   pages: [
     { name: "Resultado Fiscal", path: "/" },
@@ -180,5 +183,4 @@ export default {
   </style>`,
 
   // Descomente e ajuste para o nome do repositório no GitHub:
-  // base: "/painel-reest-dados-ficticios/"
 };
